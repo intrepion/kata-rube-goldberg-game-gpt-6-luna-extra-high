@@ -12,6 +12,10 @@ Open `index.html` in a modern browser. Drag parts from the tray into the worksho
 
 The simulator is self-contained and needs no installation, build step, or external libraries.
 
+## Development
+
+Edit the game logic in `src/game.ts`. Run `npm ci` and `npm run build` to regenerate the classic script inside `index.html` without changing the surrounding page. Run `npm test` to type-check, confirm the embedded script is up to date, and verify the existing arcade metadata. Commit the regenerated HTML with the source changes; direct file and GitHub Pages play still need no build.
+
 ## Arcade metadata
 
 See [docs/arcade-metadata.md](docs/arcade-metadata.md) for the game-owned manifest and screenshot provenance.
