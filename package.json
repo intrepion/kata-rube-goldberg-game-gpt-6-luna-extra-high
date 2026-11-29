@@ -6,9 +6,13 @@
     "build": "node scripts/build-game.mjs",
     "typecheck": "node node_modules/typescript/lib/tsc.js --noEmit",
     "check:generated": "node scripts/build-game.mjs --check",
-    "test": "npm run typecheck && npm run check:generated && node scripts/verify-arcade.mjs"
+    "test": "npm run typecheck && npm run check:generated && node scripts/verify-arcade.mjs",
+    "coverage": "node scripts/coverage-source.mjs"
   },
   "devDependencies": {
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "6.0.3",
+    "playwright": "1.63.0",
     "typescript": "5.9.3"
   }
 }
