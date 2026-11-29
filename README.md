@@ -16,6 +16,12 @@ The simulator is self-contained and needs no installation, build step, or extern
 
 Edit the game logic in `src/game.ts`. Run `npm ci` and `npm run build` to regenerate the classic script inside `index.html` without changing the surrounding page. Run `npm test` to type-check, confirm the embedded script is up to date, and verify the existing arcade metadata. Commit the regenerated HTML with the source changes; direct file and GitHub Pages play still need no build.
 
+## Coverage
+
+After `npm ci`, install the pinned Playwright Chromium with `npx playwright install chromium` (use `--with-deps` on Linux if system browser dependencies are missing). Run `npm run coverage` to run the workshop in Chromium and print a JSON report of authored TypeScript lines, functions, statements, and branch alternatives. Set `LONG_WAY_AROUND_CHROMIUM` to an existing Chromium executable to use it instead.
+
+The report counts the full `src/game.ts` game source, with Istanbul counters inserted before TypeScript compilation. It serves the instrumented page from loopback in memory, leaving the checked-in HTML and screenshot evidence unchanged. The browser checks building, editing, physics, pause, reset, and winning. Coverage is report-only; no minimum or CI gate is applied.
+
 ## Arcade metadata
 
 See [docs/arcade-metadata.md](docs/arcade-metadata.md) for the game-owned manifest and screenshot provenance.
