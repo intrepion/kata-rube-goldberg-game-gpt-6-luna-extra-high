@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { chromium } from 'playwright';
@@ -44,7 +44,7 @@ try {
   server.listen(0, '127.0.0.1');
   await listening;
   const origin = 'http://127.0.0.1:' + server.address().port;
-  browser = await chromium.launch({ executablePath: process.env.LONG_WAY_AROUND_CHROMIUM });
+  browser = await chromium.launch({ chromiumSandbox: process.env.COVERAGE_LOCAL_SANDBOX === "1", executablePath: process.env.LONG_WAY_AROUND_CHROMIUM });
   for (const route of routes.keys()) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
@@ -96,6 +96,28 @@ try {
         assert.equal(await count(), initial + 2);
       } finally { await ball.dispose(); }
 
+      await tool('ramp').click();
+      assert.equal(await tool('ramp').getAttribute('aria-pressed'), 'true');
+      assert.equal(await canvas.evaluate(node => node.classList.contains('placing')), true);
+      await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+      await page.keyboard.press('KeyX');
+      assert.equal(await tool('ramp').getAttribute('aria-pressed'), 'true', 'unrelated keys keep the current tool');
+      await page.keyboard.press('Escape');
+      assert.equal(await tool('ramp').getAttribute('aria-pressed'), 'false');
+      assert.equal(await canvas.evaluate(node => node.classList.contains('placing')), false);
+      const canceled = await tool('ramp').evaluate(node =>
+        !node.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })));
+      assert.ok(canceled, 'a drag without data cannot select a part');
+      await page.locator('#run-button').click();
+      await tool('ramp').dispatchEvent('click');
+      assert.equal(await tool('ramp').getAttribute('aria-pressed'), 'false');
+      await page.locator('#canvas-wrap').dispatchEvent('drop', { bubbles: true });
+      assert.equal(await count(), initial + 2);
+      await page.locator('#run-button').click();
+      await page.locator('#canvas-wrap').dispatchEvent('drop', { bubbles: true });
+      assert.equal(await count(), initial + 2, 'a drop without a part preserves the build');
+      await canvas.dispatchEvent('dragover', { bubbles: true, cancelable: true });
+
       // Input can place bodies inside one another. Verify actual collision responses for
       // both interior axes, pair order, and exact concentric circles before they reach resolve().
       const collisions = await page.evaluate(() => {
@@ -111,8 +133,19 @@ try {
           x: collision(inX, box), y: collision(inY, ramp), reverse: collision(box, inX),
           coincident: collision(center, sameCenter), overlap: collision(center, overlapping),
           separate: collision(center, remote), separateBox: collision(box, remote),
+          centeredInDomino: collision(makeBody('ball', 400, 100), makeBody('domino', 400, 100)),
         };
       });
+      const fixedContact = await page.evaluate(() => {
+        const left = makeBody('ramp', 300, 250);
+        const right = makeBody('ramp', 315, 250);
+        const hit = collision(left, right);
+        if (!hit) throw new Error('overlapping ramps need a contact');
+        const before = [left.x, left.y, right.x, right.y];
+        resolve(left, right, hit);
+        return { before, after: [left.x, left.y, right.x, right.y] };
+      });
+      assert.deepEqual(fixedContact.after, fixedContact.before, 'two fixed parts never move from contact');
       assert.equal(collisions.separate, null);
       assert.equal(collisions.separateBox, null);
       for (const hit of [collisions.x, collisions.y, collisions.reverse, collisions.coincident, collisions.overlap]) {
@@ -123,12 +156,43 @@ try {
       assert.equal(collisions.reverse.normal.x, -collisions.x.normal.x);
       assert.equal(collisions.reverse.penetration, collisions.x.penetration);
       assert.ok(collisions.overlap.penetration < collisions.coincident.penetration);
+      assert.deepEqual(collisions.centeredInDomino.normal, { x: -1, y: 0 });
+      assert.equal(collisions.centeredInDomino.point.x, 407.5);
+      const solved = await page.evaluate(() => {
+        buildStarter();
+        const marble = world.find(body => body.type === 'ball');
+        const initial = { x: marble.x, y: marble.y };
+        toggleRun();
+        Object.assign(marble, { x: TARGET.x, y: TARGET.y });
+        checkGoal();
+        checkGoal();
+        const victoryStopped = won && !running;
+        toggleRun();
+        resetRun();
+        return { victoryStopped, originalRestored: marble.x === initial.x && marble.y === initial.y };
+      });
+      assert.deepEqual(solved, { victoryStopped: true, originalRestored: true });
       assert.deepEqual(errors, []);
       if (route === '/instrumented/') merge(await page.evaluate(() => window.__longWayCoverage__));
     } finally { await page.close(); }
   }
+  const noCanvas = await browser.newPage();
+  try {
+    await noCanvas.route('**/*', request => {
+      if (request.request().url() !== origin + '/instrumented/') return request.abort();
+      return request.fulfill({
+        contentType: 'text/html',
+        body: instrumented.replace('id="scene"', 'id="missing-scene"'),
+      });
+    });
+    const error = noCanvas.waitForEvent('pageerror', { timeout: 5000 });
+    await noCanvas.goto(origin + '/instrumented/');
+    assert.match((await error).message, /Missing #scene/);
+    merge(await noCanvas.evaluate(() => window.__longWayCoverage__));
+  } finally { await noCanvas.close(); }
 } finally {
   await browser?.close();
   if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 }
+if (process.env.COV_REPORT) await writeFile(process.env.COV_REPORT, JSON.stringify(map.toJSON()));
 console.log(JSON.stringify({ file: filename, baseline, extended: map.getCoverageSummary().toJSON() }, null, 2));
