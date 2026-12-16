@@ -18,7 +18,7 @@ export async function runCoverageScenario(html) {
 
   let browser;
   try {
-    browser = await chromium.launch({ executablePath: process.env.LONG_WAY_AROUND_CHROMIUM });
+    browser = await chromium.launch({ chromiumSandbox: process.env.COVERAGE_LOCAL_SANDBOX === "1", executablePath: process.env.LONG_WAY_AROUND_CHROMIUM });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(8000);
     const errors = [];
